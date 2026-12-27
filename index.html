@@ -812,6 +812,23 @@ function dismissMemorySuggestion(item){
  const items=loadDismissedMemorySuggestions().filter(x=>x!==key);
  items.push(key);
  writeStore(MEMORY_DISMISSED_KEY,JSON.stringify(items.slice(-50)));
+}const MEMORY_DISMISSED_KEY='growthai_memory_dismissed_v05_test';
+
+function loadDismissedMemorySuggestions(){
+ try{
+  const items=JSON.parse(readStore(MEMORY_DISMISSED_KEY)||'[]');
+  return Array.isArray(items)?items.filter(x=>typeof x==='string').slice(-50):[];
+ }catch(e){return []}
+}
+
+function dismissMemorySuggestion(item){
+ const text=memorySafeText(item?.text,120).toLocaleLowerCase();
+ const replaces=memorySafeText(item?.replaces,120).toLocaleLowerCase();
+ if(!text)return;
+ const key=text+'|||'+replaces;
+ const items=loadDismissedMemorySuggestions().filter(x=>x!==key);
+ items.push(key);
+ writeStore(MEMORY_DISMISSED_KEY,JSON.stringify(items.slice(-50)));
 }
 const MEMORY_WORKER_URL_KEY='growthai_memory_worker_v05_test_url';
 const MEMORY_TYPES=['факт','цель','опыт'];
