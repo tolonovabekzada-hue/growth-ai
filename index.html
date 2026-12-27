@@ -744,93 +744,33 @@ function loadChats(){try{const a=JSON.parse(readStore(CHATS_KEY)||'[]');return A
 function persistChats(){savedChats.sort((a,b)=>new Date(b.updatedAt)-new Date(a.updatedAt));writeStore(CHATS_KEY,JSON.stringify(savedChats));if(activeChatId)writeStore(ACTIVE_CHAT_KEY,activeChatId);else removeStore(ACTIVE_CHAT_KEY);renderChatHistoryList()}
 function makeChatTitle(text,final=false){const words=clean(text).replace(/[“”"'!?.,:;()]/g,'').split(/\s+/).filter(Boolean);const count=final?Math.min(4,words.length):Math.min(5,words.length);let title=words.slice(0,count).join(' ');if(words.length>count&&!final)title+='…';return title|| (lang==='ru'?'Новый чат':'New chat')}
 function getActiveChat(){return savedChats.find(c=>c.id===activeChatId)||null}
-function saveActiveChat(){
- if(!homeChatHistory.length)return;
- let chat=getActiveChat();
- if(!chat){
-  chat={
-   id:'chat-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),
-   title:makeChatTitle(homeChatHistory.find(m=>m.role==='user')?.content||''),
-   updatedAt:new Date().toISOString(),
-   messages:[]
-  };
-  savedChats.push(chat);
-  activeChatId=chat.id;
- }
- chat.messages=homeChatHistory.map(m=>({
-  role:m.role,
-  content:m.content,
-  timestamp:m.timestamp||new Date().toISOString(),
-  ...(Array.isArray(m.memorySuggestions)?{memorySuggestions:m.memorySuggestions}:{})
- }));
- chat.updatedAt=new Date().toISOString();
- if(chat.messages.filter(m=>m.role==='user').length===1){
-  const first=chat.messages.find(m=>m.role==='user')?.content||'';
-  chat.title=chat.title||makeChatTitle(first);
- }
- persistChats();
-}
+function saveActiveChat(){if(!homeChatHistory.length)return;let chat=getActiveChat();if(!chat){chat={id:'chat-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),title:makeChatTitle(homeChatHistory.find(m=>m.role==='user')?.content||''),updatedAt:new Date().toISOString(),messages:[]};savedChats.push(chat);activeChatId=chat.id}chat.messages=homeChatHistory.map(m=>({role:m.role,content:m.content,timestamp:m.timestamp||new Date().toISOString()}));chat.updatedAt=new Date().toISOString();if(chat.messages.filter(m=>m.role==='user').length===1){const first=chat.messages.find(m=>m.role==='user')?.content||'';chat.title=chat.title||makeChatTitle(first)}persistChats()}
 function createNewChat(){saveActiveChat();homeChatHistory=[];activeChatId='';removeStore(ACTIVE_CHAT_KEY);$('#quickGoalInput').value='';resizeQuickGoalInput();updateComposeAction();$('#home').classList.remove('home-chat-active');$('#homeChatMessages').replaceChildren();$('#homeChatMessages').hidden=true;$('#pickDirectionsBtn').hidden=true;renderHomeChat();renderChatHistoryList()}
-function openSavedChat(id){
- const chat=savedChats.find(c=>c.id===id);
- if(!chat)return;
- activeChatId=id;
- writeStore(ACTIVE_CHAT_KEY,id);
- homeChatHistory=chat.messages.map(m=>({
-  role:m.role,
-  content:m.content,
-  timestamp:m.timestamp,
-  ...(Array.isArray(m.memorySuggestions)?{memorySuggestions:m.memorySuggestions}:{})
- }));
- enterHomeChat();
- renderHomeChat();
- renderChatHistoryList();
- $('#quickGoalInput').value='';
- resizeQuickGoalInput();
- updateComposeAction();
- showPage('home');
- closeDrawer();
-}
+function openSavedChat(id){const chat=savedChats.find(c=>c.id===id);if(!chat)return;activeChatId=id;writeStore(ACTIVE_CHAT_KEY,id);homeChatHistory=chat.messages.map(m=>({role:m.role,content:m.content,timestamp:m.timestamp}));enterHomeChat();renderHomeChat();renderChatHistoryList();$('#quickGoalInput').value='';resizeQuickGoalInput();updateComposeAction();showPage('home');closeDrawer()}
 function deleteSavedChat(id){const wasActive=id===activeChatId;savedChats=savedChats.filter(c=>c.id!==id);if(wasActive){activeChatId='';homeChatHistory=[];removeStore(ACTIVE_CHAT_KEY);$('#homeChatMessages').replaceChildren();$('#homeChatMessages').hidden=true;$('#pickDirectionsBtn').hidden=true;$('#home').classList.remove('home-chat-active')}persistChats();if(wasActive){createNewChat();showPage('home')}}
 function renderChatHistoryList(){const box=$('#chatHistoryList');if(!box)return;box.replaceChildren();const sorted=[...savedChats].sort((a,b)=>new Date(b.updatedAt)-new Date(a.updatedAt));const visible=showAllChats?sorted:sorted.slice(0,6);if(!visible.length){const empty=document.createElement('div');empty.className='chat-history-empty';empty.textContent=lang==='ru'?'Сохранённых диалогов пока нет':'No saved chats yet';box.append(empty)}visible.forEach(chat=>{const row=document.createElement('div');row.className='chat-history-row'+(chat.id===activeChatId?' active':'');const open=document.createElement('button');open.type='button';open.className='chat-history-open';open.textContent=chat.title||makeChatTitle(chat.messages.find(m=>m.role==='user')?.content||'');open.title=open.textContent;open.addEventListener('click',()=>openSavedChat(chat.id));const del=document.createElement('button');del.type='button';del.className='chat-history-delete';del.textContent='×';del.title=lang==='ru'?'Удалить диалог':'Delete chat';del.setAttribute('aria-label',del.title);del.addEventListener('click',()=>deleteSavedChat(chat.id));row.append(open,del);box.append(row)});const toggle=$('#chatHistoryToggle');toggle.hidden=sorted.length<=6;toggle.textContent=showAllChats?(lang==='ru'?'Свернуть':'Show less'):(lang==='ru'?'Показать все...':'Show all...')}
 $('#chatHistoryToggle').addEventListener('click',()=>{showAllChats=!showAllChats;renderChatHistoryList()});
 // ---- Personal Memory Engine v0.5 TEST (browser-only) ----
-const MEMORY_KEY='growthai_personal_memory_v05_test';const MEMORY_DISMISSED_KEY='growthai_memory_dismissed_v05_test';
-
-function loadDismissedMemorySuggestions(){
- try{
-  const items=JSON.parse(readStore(MEMORY_DISMISSED_KEY)||'[]');
-  return Array.isArray(items)?items.filter(x=>typeof x==='string').slice(-50):[];
- }catch(e){return []}
-}
-
-function dismissMemorySuggestion(item){
- const text=memorySafeText(item?.text,120).toLocaleLowerCase();
- const replaces=memorySafeText(item?.replaces,120).toLocaleLowerCase();
- if(!text)return;
- const key=text+'|||'+replaces;
- const items=loadDismissedMemorySuggestions().filter(x=>x!==key);
- items.push(key);
- writeStore(MEMORY_DISMISSED_KEY,JSON.stringify(items.slice(-50)));
-}
+const MEMORY_KEY='growthai_personal_memory_v05_test';
 const MEMORY_WORKER_URL_KEY='growthai_memory_worker_v05_test_url';
 const MEMORY_TYPES=['факт','цель','опыт'];
 const MEMORY_ALLOWED_HOSTS=['growthai-memory-v05-test.bekzadatolonova1994.workers.dev'];
 const MEMORY_MAX_ITEMS=30;
 const MEMORY_SENSITIVE_RE=/(?:^|[^\p{L}])(?:диагноз|болезн|заболев|диабет|депресс|онколог|беремен|лечени|таблетк|психиатр|терапевт|кредит|займ|ипотек|долг|зарплат|паспорт|снилс|пароль|cvv|номер\s+карт|религи|политик|интим|секс|груст\p{L}*|печал\p{L}*|плох\p{L}*|тревог\p{L}*|страш\p{L}*|одинок\p{L}*|устал\p{L}*|подавлен\p{L}*|обид\p{L}*|злюсь|плач\p{L}*|дети|реб[её]нок|сын\p{L}*|доч\p{L}*|муж(?:а|у|ем|е|ья|ей|ьям|ьями)?|жен[аы]?|супруг\p{L}*|семь[яе]|развод\p{L}*|отношени\p{L}*|зависим\p{L}* от|финансов[а-я]* зависимост[ьи]?|diagnos|disease|depress|cancer|pregnan|debt|loan|salary|passport|password|religio|politic|sex)(?:$|[^\p{L}])/iu;
 function memorySafeText(value,max=120){return typeof value==='string'?value.replace(/[\u0000-\u001F\u007F]/g,' ').replace(/\s+/g,' ').trim().slice(0,max):''}
-
- if(loadDismissedMemorySuggestions().includes(key))return false;
- const mem=loadPersonalMemory();
- if(mem.some(x=>x.text.toLocaleLowerCase()===text.toLocaleLowerCase()))return false;
- if(replaces&&!mem.some(x=>x.text===replaces))return false;
- return true;
-}
-function renderMemorySuggestion(suggestion){const wrap=document.createElement('div');wrap.className='memory-suggestions';const text=document.createElement('div');text.className='memory-suggestion-text';const replacing=memorySafeText(suggestion?.replaces,120);if(replacing){const label=document.createElement('div');label.className='memory-update-label';label.textContent=lang==='ru'?'Обновить запись?':'Update memory?';text.append(label);const line=document.createElement('div');line.textContent=(lang==='ru'?'Было: ':'Was: ')+replacing;text.append(line);const line2=document.createElement('div');line2.textContent=(lang==='ru'?'Стало: ':'Now: ')+suggestion.text;text.append(line2)}else{text.textContent=(lang==='ru'?'Запомнить: ':'Remember: ')+suggestion.text+'?'}const actions=document.createElement('div');actions.className='memory-suggestion-actions';const yes=document.createElement('button');yes.type='button';yes.className='btn small';yes.textContent=lang==='ru'?'Да':'Yes';yes.addEventListener('click',()=>{if(memoryAddSuggestion(suggestion)){wrap.replaceChildren();const done=document.createElement('span');done.className='smalltext';done.textContent=lang==='ru'?'Сохранено в «Моя память».':'Saved to My Memory.';wrap.append(done)}else{const err=document.createElement('span');err.className='smalltext';err.textContent=lang==='ru'?'Не удалось сохранить. Проверь запись в разделе «Моя память».':'Could not save. Check My Memory.';wrap.replaceChildren(err)}});const no=document.createElement('button');no.type='button';no.className='btn secondary small';no.textContent=lang==='ru'?'Нет':'No';no.addEventListener('click',()=>{
- dismissMemorySuggestion(suggestion);
- suggestion.dismissed=true;
- wrap.remove();
-});actions.append(yes,no);wrap.append(text,actions);return wrap}
+function memoryIsSensitive(value){return MEMORY_SENSITIVE_RE.test(String(value||''))}
+function loadPersonalMemory(){try{const raw=JSON.parse(localStorage.getItem(MEMORY_KEY)||'[]');if(!Array.isArray(raw))return [];return raw.slice(0,MEMORY_MAX_ITEMS).map(x=>({id:memorySafeText(x?.id,80)||('mem-'+Math.random().toString(36).slice(2,10)),text:memorySafeText(x?.text,120),type:MEMORY_TYPES.includes(x?.type)?x.type:'факт',createdAt:typeof x?.createdAt==='string'?x.createdAt:new Date().toISOString(),updatedAt:typeof x?.updatedAt==='string'?x.updatedAt:(typeof x?.createdAt==='string'?x.createdAt:new Date().toISOString())})).filter(x=>x.text&&!memoryIsSensitive(x.text))}catch(e){return []}}
+let personalMemory=loadPersonalMemory();
+function savePersonalMemory(){try{localStorage.setItem(MEMORY_KEY,JSON.stringify(personalMemory));return true}catch(e){toast(lang==='ru'?'Не удалось сохранить память в браузере.':'Could not save memory in this browser.');return false}}
+function memoryWorkerUrl(){const saved=readStore(MEMORY_WORKER_URL_KEY);const testUrl='https://growthai-memory-v05-test.bekzadatolonova1994.workers.dev';return saved===testUrl?saved:testUrl}
+function memoryTypeLabel(type){return ({'факт':'Факт','цель':'Цель','опыт':'Опыт'})[type]||'Факт'}
+function memoryFormatDate(value){try{return new Date(value).toLocaleDateString(lang==='ru'?'ru-RU':'en-GB',{day:'numeric',month:'short',year:'numeric'})}catch(e){return ''}}
+function renderMemoryPage(){const root=$('#memoryEntries');if(!root)return;personalMemory=loadPersonalMemory();root.replaceChildren();const count=$('#memoryCount');if(count)count.textContent=lang==='ru'?`${personalMemory.length} ${personalMemory.length===1?'запись':personalMemory.length<5?'записи':'записей'}`:`${personalMemory.length} ${personalMemory.length===1?'item':'items'}`;if(!personalMemory.length){const empty=document.createElement('div');empty.className='memory-empty';empty.textContent=lang==='ru'?'Пока нет сохранённых записей. Важные рабочие факты и цели будут сохраняться автоматически по мере разговора.':'No saved memories yet. Important work-related facts and goals will be saved automatically as you chat.';root.append(empty)}else{personalMemory.forEach(item=>{const card=document.createElement('article');card.className='memory-entry';const txt=document.createElement('div');txt.className='memory-entry-text';txt.textContent=item.text;const meta=document.createElement('div');meta.className='memory-entry-meta';meta.textContent=`${memoryTypeLabel(item.type)} · ${lang==='ru'?'добавлено':'added'} ${memoryFormatDate(item.createdAt)}${item.updatedAt!==item.createdAt?' · '+(lang==='ru'?'обновлено':'updated')+' '+memoryFormatDate(item.updatedAt):''}`;const actions=document.createElement('div');actions.className='memory-entry-actions';const del=document.createElement('button');del.type='button';del.className='btn secondary small';del.textContent=lang==='ru'?'Удалить запись':'Delete item';del.addEventListener('click',()=>{if(!confirm(lang==='ru'?'Удалить эту запись из памяти?':'Delete this memory item?'))return;personalMemory=personalMemory.filter(x=>x.id!==item.id);if(savePersonalMemory())renderMemoryPage()});actions.append(del);card.append(txt,meta,actions);root.append(card)})}
+ const urlInput=$('#memoryWorkerUrl');if(urlInput&&document.activeElement!==urlInput)urlInput.value=memoryWorkerUrl();const status=$('#memoryWorkerStatus');if(status)status.textContent=memoryWorkerUrl()?(lang==='ru'?'Тестовый Worker v0.5.4 выбран.':'Test Worker v0.5.4 selected.'):(lang==='ru'?'Пока не задан. Чат использует основной Worker v0.4; предложения памяти могут быть недоступны.':'Not set. Chat uses the main Worker v0.4; memory suggestions may be unavailable.');}
+function memoryAddSuggestion(item){const text=memorySafeText(item?.text,120);const type=MEMORY_TYPES.includes(item?.type)?item.type:'факт';if(!text||memoryIsSensitive(text)||text.split(/\s+/).length>20)return false;const replaces=memorySafeText(item?.replaces,120);let next=[...personalMemory];if(replaces){const found=next.find(x=>x.text===replaces);if(!found)return false;next=next.filter(x=>x.text!==replaces)}const duplicate=next.find(x=>x.text.toLocaleLowerCase()===text.toLocaleLowerCase());if(duplicate){personalMemory=next;if(!savePersonalMemory())return false;renderMemoryPage();return true}if(next.length>=MEMORY_MAX_ITEMS){toast(lang==='ru'?'Память заполнена. Удали ненужную запись.':'Memory is full. Delete an item first.');return false}const now=new Date().toISOString();next.push({id:'mem-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),text,type,createdAt:now,updatedAt:now});personalMemory=next;if(!savePersonalMemory())return false;renderMemoryPage();return true}
+const MEMORY_DECLINED_KEY='growthai_memory_declined_v1';function loadDeclinedMemory(){try{const x=JSON.parse(localStorage.getItem(MEMORY_DECLINED_KEY)||'[]');return Array.isArray(x)?x:[]}catch(e){return []}}function declineMemory(text){const key=String(text||'').toLocaleLowerCase();try{localStorage.setItem(MEMORY_DECLINED_KEY,JSON.stringify([...loadDeclinedMemory().filter(x=>x!==key),key].slice(-100)))}catch(e){}}
+function memorySuggestionPending(item){if(!item||item.dismissed)return false;const text=memorySafeText(item.text,120);if(!text)return false;if(loadDeclinedMemory().includes(text.toLocaleLowerCase()))return false;const mem=loadPersonalMemory(),low=text.toLocaleLowerCase();if(mem.some(x=>x.text.toLocaleLowerCase()===low))return false;const rep=memorySafeText(item.replaces,120);if(rep&&!mem.some(x=>x.text===rep))return false;return true}
+function renderMemorySuggestion(suggestion){const wrap=document.createElement('div');wrap.className='memory-suggestions';const text=document.createElement('div');text.className='memory-suggestion-text';const replacing=memorySafeText(suggestion?.replaces,120);if(replacing){const label=document.createElement('div');label.className='memory-update-label';label.textContent=lang==='ru'?'Обновить запись?':'Update memory?';text.append(label);const line=document.createElement('div');line.textContent=(lang==='ru'?'Было: ':'Was: ')+replacing;text.append(line);const line2=document.createElement('div');line2.textContent=(lang==='ru'?'Стало: ':'Now: ')+suggestion.text;text.append(line2)}else{text.textContent=(lang==='ru'?'Запомнить: ':'Remember: ')+suggestion.text+'?'}const actions=document.createElement('div');actions.className='memory-suggestion-actions';const yes=document.createElement('button');yes.type='button';yes.className='btn small';yes.textContent=lang==='ru'?'Да':'Yes';yes.addEventListener('click',()=>{if(memoryAddSuggestion(suggestion)){suggestion.dismissed=true;wrap.replaceChildren();const done=document.createElement('span');done.className='smalltext';done.textContent=lang==='ru'?'Сохранено в «Моя память».':'Saved to My Memory.';wrap.append(done)}else{const err=document.createElement('span');err.className='smalltext';err.textContent=lang==='ru'?'Не удалось сохранить. Проверь запись в разделе «Моя память».':'Could not save. Check My Memory.';wrap.replaceChildren(err)}});const no=document.createElement('button');no.type='button';no.className='btn secondary small';no.textContent=lang==='ru'?'Нет':'No';no.addEventListener('click',()=>{suggestion.dismissed=true;declineMemory(suggestion.text);wrap.remove()});actions.append(yes,no);wrap.append(text,actions);return wrap}
 $('#saveMemoryWorkerUrl')?.addEventListener('click',()=>{const value=clean($('#memoryWorkerUrl')?.value||'').replace(/\/+$/,'');if(value&&!/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(value)){toast(lang==='ru'?'Укажи корректный HTTPS URL Worker.':'Enter a valid HTTPS Worker URL.');return}if(value&&!MEMORY_ALLOWED_HOSTS.includes(value.replace(/^https:\/\//i,'').toLowerCase())){toast(lang==='ru'?'Этот адрес не разрешён политикой безопасности страницы. Используй адрес тестового Worker из проекта.':'This address is blocked by the page security policy.');return}if(value)writeStore(MEMORY_WORKER_URL_KEY,value);else removeStore(MEMORY_WORKER_URL_KEY);renderMemoryPage();toast(lang==='ru'?'URL тестового Worker сохранён.':'Test Worker URL saved.')});
 $('#memoryDeleteAll')?.addEventListener('click',()=>{if(!personalMemory.length)return;if(!confirm(lang==='ru'?'Удалить все записи памяти в этом браузере? Это действие нельзя отменить.':'Delete all memory items in this browser? This cannot be undone.'))return;personalMemory=[];savePersonalMemory();renderMemoryPage()});
 $('#memoryCopy')?.addEventListener('click',async()=>{const payload=JSON.stringify({format:'growthai-memory-v1',items:personalMemory},null,2);const area=$('#memoryTransferText');if(area)area.value=payload;try{await navigator.clipboard.writeText(payload);$('#memoryTransferStatus').textContent=lang==='ru'?'Память скопирована.':'Memory copied.'}catch(e){if(area){area.focus();area.select();$('#memoryTransferStatus').textContent=lang==='ru'?'Автокопирование недоступно. Выдели текст и выбери «Копировать».':'Clipboard access unavailable. Select the text and choose Copy.'}}});
@@ -839,7 +779,7 @@ $('#memoryImport')?.addEventListener('click',()=>{const area=$('#memoryTransferT
 // ---- End Personal Memory Engine ----
 
 let homeChatHistory=[];
-let homeChatPending=false;
+let homeChatPending=false;let pendingChatId='';
 let analysisContext='';
 // Safe formatting: builds elements only, never inserts HTML from the answer.
 function addInline(el,text){String(text).split(/(\*\*[^*\n]+\*\*)/).forEach(part=>{if(/^\*\*[^*\n]+\*\*$/.test(part)){const b=document.createElement('strong');b.textContent=part.slice(2,-2);el.appendChild(b)}else if(part)el.appendChild(document.createTextNode(part))})}
@@ -857,59 +797,23 @@ function formatAnswer(box,text){
  const last=box.lastElementChild;if(box.children.length>1&&last&&last.tagName==='P'&&last.textContent.trim().endsWith('?'))last.className='key';
 }
 function renderHomeChat(extraError=''){
- const list=$('#homeChatMessages');
- if(!list)return;
+ const list=$('#homeChatMessages');if(!list)return;
  list.replaceChildren();
-
  homeChatHistory.forEach(message=>{
-  const row=document.createElement('div');
-  row.className='chat-message '+message.role;
-  const bubble=document.createElement('div');
-  bubble.className='chat-bubble';
-
-  if(message.role==='assistant')formatAnswer(bubble,message.content);
-  else bubble.textContent=message.content;
-
+  const row=document.createElement('div');row.className='chat-message '+message.role;
+  const bubble=document.createElement('div');bubble.className='chat-bubble';if(message.role==='assistant')formatAnswer(bubble,message.content);else bubble.textContent=message.content;
   row.appendChild(bubble);
-
-  if(message.role==='assistant'&&Array.isArray(message.memorySuggestions)){
-   const suggestion=message.memorySuggestions.find(memorySuggestionPending);
-   if(suggestion)row.appendChild(renderMemorySuggestion(suggestion));
-  }
-
   list.appendChild(row);
+  (message.suggestions||[]).filter(memorySuggestionPending).forEach(item=>list.appendChild(renderMemorySuggestion(item)));
  });
-
- if(homeChatPending||extraError){
-  const row=document.createElement('div');
-  row.className='chat-message assistant'+(homeChatPending?' pending':'');
-  const bubble=document.createElement('div');
-  bubble.className='chat-bubble';
-  bubble.textContent=homeChatPending
-   ?(lang==='ru'?'Думаю…':'Thinking…')
-   :'Помощник сейчас занят, попробуйте ещё раз.';
-
-  if(!homeChatPending){
-   const rb=document.createElement('button');
-   rb.type='button';
-   rb.className='chat-retry';
-   rb.textContent='Повторить отправку';
-   rb.addEventListener('click',()=>{
-    const last=homeChatHistory[homeChatHistory.length-1];
-    if(last&&last.role==='user'){
-     homeChatHistory.pop();
-     startQuickGoal(last.content);
-    }
-   });
-   bubble.appendChild(document.createElement('br'));
-   bubble.appendChild(rb);
-  }
-
-  row.appendChild(bubble);
-  list.appendChild(row);
+ const showPending=homeChatPending&&pendingChatId===activeChatId;
+ if(showPending||extraError){
+  const row=document.createElement('div');row.className='chat-message assistant'+(showPending?' pending':'');
+  const bubble=document.createElement('div');bubble.className='chat-bubble';
+  bubble.textContent=showPending?(lang==='ru'?'Думаю…':'Thinking…'):'Помощник сейчас занят, попробуйте ещё раз.';if(!showPending){const rb=document.createElement('button');rb.type='button';rb.className='chat-retry';rb.textContent='Повторить отправку';rb.addEventListener('click',()=>{const last=homeChatHistory[homeChatHistory.length-1];if(last&&last.role==='user'){homeChatHistory.pop();startQuickGoal(last.content)}});bubble.appendChild(document.createElement('br'));bubble.appendChild(rb)}
+  row.appendChild(bubble);list.appendChild(row);
  }
-
- list.hidden=homeChatHistory.length===0&&!homeChatPending&&!extraError;
+ list.hidden=homeChatHistory.length===0&&!showPending&&!extraError;
  requestAnimationFrame(()=>{list.scrollTop=list.scrollHeight});
 }
 function enterHomeChat(){
@@ -937,11 +841,12 @@ function finalizeQuickGoalInputAfterSend(){
 async function startQuickGoal(value){
  const message=clean(value).slice(0,4000);
  if(!message){$('#quickGoalInput').focus();return}
- if(homeChatPending)return;
+ if(homeChatPending){toast(lang==='ru'?'Дождись ответа на предыдущее сообщение.':'Wait for the previous reply.');return}
  finalizeQuickGoalInputAfterSend();
  enterHomeChat();
  homeChatHistory.push({role:'user',content:message,timestamp:new Date().toISOString()});
  saveActiveChat();
+ const chatId=activeChatId;pendingChatId=chatId;
  clearQuickGoalInput();
  homeChatPending=true;renderHomeChat();
  try{
@@ -950,35 +855,28 @@ async function startQuickGoal(value){
   const chatEndpoint=testWorkerUrl||backendUrl||DEFAULT_BACKEND_URL;
   const response=await fetch(chatEndpoint,{
    method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({mode:'chat',messages:homeChatHistory.slice(-8),locale:lang,memory:chatMemory,profile:chatProfile()})
+   body:JSON.stringify({mode:'chat',messages:homeChatHistory.slice(-8).map(({role,content,timestamp})=>({role,content,timestamp})),locale:lang,memory:chatMemory,profile:chatProfile()})
   });
   const raw=await response.text();let data={};
   try{data=JSON.parse(raw)}catch(e){throw new Error(raw||('HTTP '+response.status))}
   if(!response.ok||data.error)throw new Error(data.error||('HTTP '+response.status));
   const reply=typeof data.reply==='string'?data.reply.trim():'';
   if(!reply)throw new Error(lang==='ru'?'ИИ вернул пустой ответ.':'AI returned an empty reply.');
-  const memorySuggestions=Array.isArray(data.memory_suggestions)
- ?data.memory_suggestions.slice(0,1)
-  .map(item=>({
-   text:memorySafeText(item?.text,120),
-   type:MEMORY_TYPES.includes(item?.type)?item.type:'факт',
-   replaces:memorySafeText(item?.replaces,120)||null
-  }))
-  .filter(item=>item.text&&!memoryIsSensitive(item.text)&&memorySuggestionPending(item))
- :[];
-
-homeChatHistory.push({
- role:'assistant',
- content:reply,
- timestamp:new Date().toISOString(),
- memorySuggestions
-});
-  homeChatHistory.push({role:'assistant',content:reply,timestamp:new Date().toISOString()});
+  const memorySuggestions=Array.isArray(data.memory_suggestions)?data.memory_suggestions.slice(0,2).map(item=>({text:memorySafeText(item?.text,120),type:MEMORY_TYPES.includes(item?.type)?item.type:'факт',replaces:memorySafeText(item?.replaces,120)||null})).filter(item=>item.text&&!memoryIsSensitive(item.text)&&memorySuggestionPending(item)):[];
+  
+  const answer={role:'assistant',content:reply,timestamp:new Date().toISOString()};
+  if(activeChatId!==chatId){
+   const target=savedChats.find(c=>c.id===chatId);
+   if(target){target.messages.push(answer);target.updatedAt=answer.timestamp;persistChats()}
+   homeChatPending=false;renderHomeChat();return;
+  }
+  if(memorySuggestions.length)answer.suggestions=memorySuggestions;
+  homeChatHistory.push(answer);
   const active=getActiveChat();if(active&&data.title&&typeof data.title==='string'&&data.title.trim())active.title=clean(data.title).slice(0,80);else if(active&&homeChatHistory.filter(m=>m.role==='user').length===1)active.title=makeChatTitle(homeChatHistory.find(m=>m.role==='user')?.content||'',true);
   saveActiveChat();homeChatPending=false;renderHomeChat();
  }catch(error){
   homeChatPending=false;
-  console.warn('chat error',error);renderHomeChat('retry');
+  console.warn('chat error',error);renderHomeChat(activeChatId===chatId?'retry':'');
  }
  $('#quickGoalInput').focus();
 }
@@ -3609,3 +3507,4 @@ profile=loadProfile();savedProfile=hasProfileData()?JSON.parse(JSON.stringify(pr
 </script>
 </body>
 </html>
+
